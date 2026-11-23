@@ -422,7 +422,13 @@ $(function() {
 
   $('#download-csv').on('click', function() {
     // no page or limit, so the file holds every traveler that matches
-    const query = $.param(Object.assign({ format: 'csv' }, filterParams()));
+    const params = Object.assign({ format: 'csv' }, filterParams());
+    // with no subsystem filter typed in, default the export to travelers
+    // that have one, rather than including blank-subsystem travelers
+    if (!params.subsystem) {
+      params.subsystemNotEmpty = 'true';
+    }
+    const query = $.param(params);
     window.location.href = `${prefix}/publictravelers/list?${query}`;
   });
 
