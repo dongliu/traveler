@@ -147,7 +147,8 @@ function matches(doc, cond) {
         return arg.indexOf(have === undefined ? null : have) !== -1;
       }
       if (name === '$nin') {
-        return arg.indexOf(have) === -1;
+        // a missing field matches null, as in MongoDB
+        return arg.indexOf(have === undefined ? null : have) === -1;
       }
       if (name === '$exists') {
         return (have !== undefined) === arg;
@@ -533,6 +534,7 @@ describe('public-travelers', function() {
           tags: [],
           statuses: [],
           includeArchived: false,
+          subsystemNotEmpty: false,
         });
     });
 
@@ -1234,6 +1236,7 @@ describe('public-travelers', function() {
         { updatedFrom: { $gt: '' } },
         { updatedTo: ['2026-09-01'] },
         { includeArchived: { $ne: '' } },
+        { subsystemNotEmpty: { $ne: '' } },
         { page: { $gt: '0' } },
       ].forEach(rejects);
     });
@@ -1300,6 +1303,18 @@ describe('public-travelers', function() {
       );
     });
 
+    it('should read subsystemNotEmpty', function() {
+      ['true', '1', 'TRUE', ' True '].forEach(function(value) {
+        parse({ subsystemNotEmpty: value }).subsystemNotEmpty.should.be.true;
+      });
+      ['false', '0', '', 'FALSE'].forEach(function(value) {
+        parse({ subsystemNotEmpty: value }).subsystemNotEmpty.should.be.false;
+      });
+      rejects({ subsystemNotEmpty: 'yes' }).message.should.include(
+        'subsystemNotEmpty'
+      );
+    });
+
     it('should include archived travelers when the status filter asks for them', function() {
       parse({ status: 'archived' }).includeArchived.should.be.true;
       parse({ status: '4', includeArchived: 'false' }).includeArchived.should.be
@@ -1316,6 +1331,7 @@ describe('public-travelers', function() {
         tags: '',
         status: '',
         includeArchived: '',
+        subsystemNotEmpty: '',
       });
       expect(params.updatedFrom).to.equal(null);
       expect(params.updatedTo).to.equal(null);
@@ -1323,6 +1339,7 @@ describe('public-travelers', function() {
       params.tags.should.deep.equal([]);
       params.statuses.should.deep.equal([]);
       params.includeArchived.should.be.false;
+      params.subsystemNotEmpty.should.be.false;
     });
   });
 
@@ -1461,6 +1478,32 @@ describe('public-travelers', function() {
         matches(miss, match).should.be.false;
         matches({ publicAccess: 0 }, match).should.be.false;
       });
+    });
+
+    it('should exclude a blank or missing subsystem when requested', function() {
+      var match = publicTravelers.buildBaseMatch(
+        baseParams({ subsystemNotEmpty: true })
+      );
+      var condition = match.$and[2];
+      condition.should.deep.equal({ subsystem: { $nin: [null, ''] } });
+      var doc = function(subsystem) {
+        var out = { publicAccess: 0 };
+        if (subsystem !== undefined) {
+          out.subsystem = subsystem;
+        }
+        return out;
+      };
+      matches(doc('Cryo'), match).should.be.true;
+      matches(doc(''), match).should.be.false;
+      matches(doc(null), match).should.be.false;
+      matches(doc(undefined), match).should.be.false;
+    });
+
+    it('should not exclude anything for subsystemNotEmpty when false', function() {
+      var match = publicTravelers.buildBaseMatch(
+        baseParams({ subsystemNotEmpty: false })
+      );
+      match.$and.length.should.equal(2);
     });
 
     it('should treat .* as literal text, not a wildcard', function() {
