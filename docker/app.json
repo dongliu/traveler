@@ -1,12 +1,7 @@
 {
   "org_name": "Lab",
   "app_port": "3001",
-  "top_bar_urls": [
-    {
-      "text": "Link",
-      "url": "https://your.link.here"
-    }
-  ],
+  "top_bar_urls": [],
   "link_target": "_blank",
   "deployment_name": "ernest",
   "upload_dir": "../traveler_uploads/",
