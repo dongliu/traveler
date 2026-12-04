@@ -1,12 +1,13 @@
 /* global ajax401, disableAjaxCache, prefix, updateAjaxURL,
- travelerGlobal, Holder, selectColumn, formLinkColumn, formConfigLinkColumn, titleColumn, tagsColumn, keysColumn, createdOnColumn,
+ travelerGlobal, Holder, selectColumn, formLinkColumn, formConfigLinkColumn, titleColumn, keysColumn, createdOnColumn,
  updatedOnColumn, updatedByColumn, sharedWithColumn, sharedGroupColumn,
  fnAddFilterFoot, sDomNoTools, createdByColumn, createdOnColumn,
  fnGetSelected, selectEvent, filterEvent, formShareLinkColumn,
- transferredOnColumn, ownerColumn, formStatusColumn, formTypeColumn,
+ transferredOnColumn, ownerColumn, formStatusColumn,
  versionColumn, releasedFormLinkColumn, releasedFormStatusColumn,
  releasedFormVersionColumn, releasedByColumn, releasedOnColumn,
- transferFromModal, archivedByColumn, archivedOnColumn, formReviewLinkColumn */
+ transferFromModal, archivedByColumn, archivedOnColumn, formReviewLinkColumn,
+ formSubsystemColumn, formDeviceColumn, formActivityColumn */
 
 function travelFromModal(formId, formTitle, copyNumber) {
   $('#submit').prop('disabled', true);
@@ -137,9 +138,10 @@ $(function() {
     releasedFormLinkColumn,
     titleColumn,
     releasedFormStatusColumn,
-    formTypeColumn,
     releasedFormVersionColumn,
-    tagsColumn,
+    formSubsystemColumn,
+    formDeviceColumn,
+    formActivityColumn,
     releasedByColumn,
     releasedOnColumn,
   ];
@@ -163,7 +165,7 @@ $(function() {
     },
     bDeferRender: true,
     aoColumns: releasedFormAoColumns,
-    aaSorting: [[8, 'desc']],
+    aaSorting: [[9, 'desc']],
     sDom: sDomNoTools,
   });
   fnAddFilterFoot('#released-form-table', releasedFormAoColumns);
@@ -174,9 +176,10 @@ $(function() {
     selectColumn,
     releasedFormLinkColumn,
     titleColumn,
-    formTypeColumn,
-    tagsColumn,
     releasedFormVersionColumn,
+    formSubsystemColumn,
+    formDeviceColumn,
+    formActivityColumn,
     archivedByColumn,
     archivedOnColumn,
   ];
@@ -202,7 +205,7 @@ $(function() {
     },
     bDeferRender: true,
     aoColumns: archivedReleasedFormAoColumns,
-    aaSorting: [[7, 'desc']],
+    aaSorting: [[8, 'desc']],
     sDom: sDomNoTools,
   });
   fnAddFilterFoot(

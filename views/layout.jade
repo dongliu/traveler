@@ -70,6 +70,22 @@ html
                   i.fa.fa-user.fa-3x
                 li
                   a(href='#{prefix}/login') Log in
+    script(type='text/javascript').
+      document.addEventListener('DOMContentLoaded', function() {
+        function activeMenu() {
+          var currentPath = window.location.pathname;
+          var navLinks = $('.navbar.navbar-fixed-top .nav-collapse > ul.nav > li > a');
+
+          navLinks.each(function setActive() {
+            var link = $(this);
+            var href = link.attr('href');
+            if (href.length > 1 && currentPath.startsWith(href)) {
+              link.parent('li').addClass('active');
+            }
+          });
+        }
+        activeMenu();
+      });
     block content
     .container-fluid
       h6.text-right
