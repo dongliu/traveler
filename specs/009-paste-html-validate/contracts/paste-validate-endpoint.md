@@ -111,15 +111,16 @@ routes already do.
 ## Modal preview/DOM contract
 
 Per FR-016 and Decision 7 in `research.md`, the paste modal does not only list `findings` as
-text — it renders `sanitizedHtml` into a live preview pane inside the modal (the same
+text — it renders `sanitizedHtml` into a preview pane inside the modal (the same
 `.form-preview`-pane pattern the existing "Import" modal already uses), all before the author
-saves anything. Each finding with a non-null `selectorHint` corresponds to one element in that
-rendered preview, located by position among the preview's matching elements — the same
-positional-matching approach `contracts/preview-and-validate-findings.md` already defines for the
-whole-form preview page — so flagged elements can be visually marked (reusing the existing
-`.invalid` styling) directly in the rendering, next to the plain-language reason. A finding with a
-`null` `selectorHint` (e.g., "nothing recognizable was pasted") is shown as a standalone message
-rather than attached to any element in the preview.
+saves anything, by calling the shared `renderWithFindings($pane, sanitizedHtml, findings)` from
+`public/javascripts/lib/finding-renderer.js` (Decision 9 in `research.md`) — the same function
+`contracts/preview-and-validate-findings.md`'s whole-form live preview panel calls. Each finding
+with a non-null `selectorHint` corresponds to one element in that rendered preview, located by
+position among the preview's matching elements, so flagged elements can be visually marked
+(reusing the existing `.invalid` styling) directly in the rendering, next to the plain-language
+reason. A finding with a `null` `selectorHint` (e.g., "nothing recognizable was pasted") is shown
+as a standalone message rather than attached to any element in the preview.
 
 ## Idempotency
 

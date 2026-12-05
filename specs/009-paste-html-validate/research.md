@@ -94,24 +94,86 @@ inheriting the older call sites' assumption unexamined.
 - Leaving the collision check implicit as the existing call sites do — rejected: does not meet
   SC-003 as a guarantee, only as a near-certainty.
 
-## Decision 5: "Preview and Validate" extends the existing preview page rather than creating a new one
+## Decision 5 (superseded by Decision 8): "Preview and Validate" extends the existing preview page
 
-**Decision**: `GET /forms/:id/preview` (rendering `form-viewer.jade`) already shows the form as a
-traveler would see it and already has a `#show-validation` / `#hide-validation` toggle
-(`validation.js`, `form-viewer.js`) that builds a summary from the live DOM. US3 extends this
-existing route, view, and toggle — computing the same structural findings used by the paste
-endpoint over the full saved `form.html` and adding them to the existing summary — instead of
-building a second, parallel preview surface.
+**Original decision**: `GET /forms/:id/preview` (rendering `form-viewer.jade`) already shows the
+form as a traveler would see it and already has a `#show-validation` / `#hide-validation` toggle
+(`validation.js`, `form-viewer.js`) that builds a summary from the live DOM. US3 was to extend
+this existing route, view, and toggle — computing structural findings over the full *saved*
+`form.html` — instead of building a second, parallel preview surface.
 
-**Rationale**: The feature description's ask ("the view will show how the traveler will look
-like, and call out the sections that might not work") describes a surface that already exists
-almost exactly as specified; building a second one would duplicate the "render form.html as a
-traveler" logic the existing route and view already provide, and would give the author two
-different places to check the same form.
+**Why this no longer holds**: That design required a successful save before it could show
+anything (it read `Form.html` from the database). A later review of this spec established that
+the one moment this capability is most needed — right after a Save attempt is *rejected* — is
+exactly the moment nothing new has been persisted, so a save-dependent, database-backed preview
+can never reflect what the author is trying to diagnose. See Decision 8.
 
-**Alternatives considered**: A dedicated new "Preview and Validate" page/route distinct from the
-existing preview — rejected: duplicates working functionality for no behavioral gain and
-contradicts the constitution's general DRY intent.
+**What was kept from this decision**: Reuse over duplication, and matching the feature
+description's ask for "a view that shows how the traveler will look and calls out what won't
+work" — Decision 8 keeps both, just sourced from the builder's current content instead of a
+database read, and delivered as an always-present panel instead of a separate page.
+
+## Decision 8: "Preview and Validate" is a live, side-by-side panel fed by the current builder content, not a separate save-gated page
+
+**Decision**: The draft form builder page (`views/form-builder.jade`) gains a second column next
+to `#output`, showing the current content rendered as a traveler would see it with flagged
+sections called out, computed by posting the live `#output.html()` to a new endpoint
+(`POST /forms/:id/validate-current`) that runs it through `lib/form-content-validator.js`'s
+`validateFullForm`. The existing `GET /forms/:id/preview` route and `views/form-viewer.jade` are
+retired — nothing else renders or links to them (confirmed: `form-viewer.jade` is rendered only
+by that one route, and that route is linked only from the toolbar button this feature removes).
+The panel refreshes on meaningful edit boundaries (finishing an edit, inserting an accepted paste,
+running the unique-name check) and, specifically, whenever a Save attempt is rejected by the
+server.
+
+**Rationale**: A form's `html` field only changes via a successful save (`PUT /forms/:id/`,
+gated by `model/form.js`'s `pre('save')` duplicate-name/userkey check). That means a *rejected*
+save, by definition, leaves `Form.html` exactly as it was before the attempt — the content that
+was rejected never reaches the database at all. A preview that reads `Form.html` therefore cannot
+ever show the author what just failed; it can only show the last thing that successfully saved,
+which is not what they need to diagnose. Sourcing the preview from the builder's current,
+in-browser content instead — the same approach already adopted for paste-time validation in
+Decision 6 — means the exact content that was just rejected is what the author sees called out,
+immediately, without the author doing anything beyond attempting the save that failed. Showing it
+as an always-present side panel rather than a one-off action also means the author never has to
+remember to go check it — it is simply what the right side of the page already shows.
+
+**Alternatives considered**:
+- Keep the original design (save-gated, database-backed) — rejected for the reason above: it is
+  structurally incapable of showing a rejected save's content, which is the capability's primary
+  motivating use case.
+- Feed the existing, separate full-page view (`form-viewer.jade`) with the current content via
+  `sessionStorage` or a `postMessage` handshake with a newly-opened tab, preserving the "separate
+  page" feel — rejected: materially more complex (cross-window data passing, a new query-param
+  code path in an otherwise server-rendered view) for no behavioral gain over a panel on the same
+  page the author is already looking at, and the user's own direction asked for "side by side,"
+  not a second window.
+- Toggle `#output` itself in place between "edit mode" and "preview mode" on the same single
+  column, instead of adding a second column — rejected: side-by-side was the explicit, stated
+  design the user asked for over a toggle, and a second column lets the author compare the two
+  continuously rather than switching back and forth.
+
+## Decision 9: The new panel does not touch `form-viewer.js` or `validation.js`
+
+**Decision**: The client-side rendering/marking logic for both the paste modal (US1) and the new
+live preview panel (US3) lives in one new shared module
+(`public/javascripts/lib/finding-renderer.js`), not inside `public/javascripts/form-viewer.js` or
+`public/javascripts/validation.js`.
+
+**Rationale**: `form-viewer.js` is also loaded by `views/released-form.jade` (for viewing a
+released form snapshot), and `validation.js` is also loaded by `views/released-form.jade`,
+`views/traveler.jade`, `views/traveler-viewer.jade`, `views/traveler-print.jade`, and
+`views/group.jade` — all legitimate, unrelated uses (native HTML5 validity summaries for actual
+traveler data entry) that predate this feature and must not be put at risk by it. Modifying either
+file to add form-builder-specific, structural-finding concerns would mean every one of those
+pages loads code that only ever matters on the one page being changed here. A new, dedicated
+module keeps this feature's client logic isolated to the files this feature actually owns
+(`form-builder.jade`, `form-builder.js`).
+
+**Alternatives considered**: Extend `validationMessage()` in `validation.js` to also render
+structural findings, as an earlier draft of this plan proposed when US3 was still going to reuse
+`form-viewer.jade` — superseded along with Decision 5, and rejected on its own merits now that
+the shared-usage risk above is identified.
 
 ## Decision 6: Paste-time duplicate-check context is the client's current content, not the server's saved copy
 
@@ -144,14 +206,15 @@ to be saved first."
 **Decision**: The paste modal renders the endpoint's returned `sanitizedHtml` into a preview pane
 inside the modal (reusing the existing Import modal's `.form-preview`-pane pattern already present
 in `form-builder.js`) and marks each flagged element within that rendering using the same
-positional `selectorHint` matching `contracts/preview-and-validate-findings.md` already defines
-for the whole-form preview page — rather than only listing findings as text.
+positional `selectorHint` matching that the whole-form live preview panel (Decision 8) uses —
+via the shared `finding-renderer.js` module (Decision 9) — rather than only listing findings as
+text.
 
 **Rationale**: FR-016. A textual classification alone doesn't show the author how the content
 will actually look, which is the other half of "the builder can show the preview and validation"
-right after a paste. Reusing the exact same `selectorHint`-based matching mechanism as the
-whole-form preview page — rather than inventing a second one — keeps the two surfaces consistent
-and gives `selectorHint` a concrete, consistent use in both places.
+right after a paste. Sharing the exact same `selectorHint`-based matching mechanism between the
+paste modal and the whole-form panel — rather than inventing a second one — keeps the two
+surfaces consistent and gives `selectorHint` a concrete, consistent use in both places.
 
 **Alternatives considered**: A flat, text-only findings list (the feature's original design) —
 superseded by FR-016, since it didn't show "how it will actually look," only a classification. A

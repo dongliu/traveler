@@ -1,131 +1,160 @@
-# Contract: `GET /forms/:id/preview` findings extension
+# Contract: Live side-by-side preview and validation panel
 
-Backs User Story 3 (FR-010 through FR-012). This route and view already exist
-(`routes/form.js`, `views/form-viewer.jade`, `public/javascripts/form-viewer.js`,
-`public/javascripts/validation.js`); this contract covers only what is added.
+Backs User Story 3 (FR-010 through FR-014, FR-017). Supersedes the original design of this
+contract, which extended `GET /forms/:id/preview`; see Decision 8 in `research.md` for why that
+no longer holds — a route that only reflects a successfully-saved `Form.html` can never show the
+content of a *rejected* Save attempt, which is this capability's primary use case.
 
-## Route change
+## What is retired
 
-The handler already does:
+- `GET /forms/:id/preview` in `routes/form.js` — removed. Nothing else renders `form-viewer.jade`
+  (confirmed: its only call site was this route) and, once the toolbar link below is removed,
+  nothing else links to this route either.
+- `views/form-viewer.jade` — removed, for the same reason.
+- `public/javascripts/form-viewer.js` and `public/javascripts/validation.js` are **left
+  untouched**. Both are still loaded by other, unrelated pages (`views/released-form.jade`;
+  `validation.js` additionally by `views/traveler.jade`, `views/traveler-viewer.jade`,
+  `views/traveler-print.jade`, `views/group.jade`) for viewing released forms and traveler data
+  entry — see Decision 9 in `research.md`. This feature's client logic lives in a new, separate
+  module instead (see "Shared rendering module" below).
+
+## New route: `POST /forms/:id/validate-current`
+
+Same middleware chain and request/response conventions as `paste-validate-endpoint.md`'s
+`POST /forms/:id/paste-validate`, so an author who can reach one can reach the other:
 
 ```js
-app.get(
-  '/forms/:id/preview',
+app.post(
+  '/forms/:id/validate-current',
   auth.ensureAuthenticated,
   reqUtils.exist('id', Form),
-  reqUtils.canReadMw('id'),
+  reqUtils.canWriteMw('id'),
+  reqUtils.status('id', [0]),
   function(req, res) {
-    const form = req[req.params.id];
-    return res.render('form-viewer', routesUtilities.getRenderObject(req, {
-      id: req.params.id,
-      title: form.title,
-      html: form.html,
-    }));
+    const html = req.body.currentFormHtml;
+    if (typeof html !== 'string' || !html.trim()) {
+      return res.status(400).send('currentFormHtml is required');
+    }
+    const { findings } = formContentValidator.validateFullForm(html);
+    return res.status(200).json({ findings });
   }
 );
 ```
 
-It gains one additional computed field, using the same validator and the same `Finding` shape as
-`paste-validate-endpoint.md` (see `../data-model.md`), run in "whole saved form" mode (Decision 2
-in `research.md`) rather than "pasted fragment" mode — so no `unsafe-content-removed` findings
-are expected here in practice, since `form.html` has already been through save-time
-sanitization; `unrecognized-structure`, `duplicate-name`, and `inconsistent-radio-group` remain
-possible, e.g. for content a prior save let through before this feature existed, or introduced by
-any means other than the paste flow:
+### Request
 
-```js
-findings: formContentValidator.validateFullForm(form.html).findings,
+```json
+{
+  "currentFormHtml": "<the builder's #output.html() right now>"
+}
 ```
 
-Authorization gains one new restriction. Per FR-014, all three of this feature's capabilities —
-including Preview and Validate — are available only while the form is in draft status. The route
-keeps its existing `reqUtils.canReadMw('id')` gate (no write capability is required just to see
-what's flagged) and additionally requires `reqUtils.status('id', [0])`, the same draft-only gate
-already used by `PUT /forms/:id/` and the new `paste-validate` endpoint:
+Unlike `paste-validate`, there is only one content field — this endpoint validates one complete
+document for internal consistency (structure and duplicates within itself), not a segment against
+separate existing content. `currentFormHtml` is required and must be non-empty (400 otherwise):
+unlike a paste, which can legitimately be empty before the author has typed anything, there is
+always *something* in `#output` once a form builder page has loaded.
 
-```js
-app.get(
-  '/forms/:id/preview',
-  auth.ensureAuthenticated,
-  reqUtils.exist('id', Form),
-  reqUtils.canReadMw('id'),
-  reqUtils.status('id', [0]),
-  function(req, res) { /* ... */ }
-);
+`:id` is used only for the permission and draft-status checks, exactly as in `paste-validate` —
+this route never reads or writes `Form.html`.
+
+### Response — 200 OK
+
+```json
+{
+  "findings": [
+    {
+      "id": "f1",
+      "classification": "flagged",
+      "reasonCode": "duplicate-name",
+      "reason": "This field's name is already used by another field in the form, so the server will reject saving until one of them is renamed.",
+      "excerpt": "<div class=\"control-group output-control-group\">…</div>",
+      "selectorHint": "4"
+    }
+  ]
+}
 ```
 
-This is a deliberate change from today's behavior: `GET /forms/:id/preview` previously rendered
-at any `Form.status` (the toolbar's `#preview` button was not restricted to draft either — see
-the Toolbar label change section below). After this change, the route — and the "Preview and
-Validate" button that links to it — is only reachable while the form is a draft. This does not
-remove all visibility into a non-draft form's content: a reviewer looking at a form under review
-(status `0.5`) still sees its rendered `html` inline on the form-builder page itself
-(`views/form-builder.jade`'s `!= html` block, which is unconditional on status). What goes away
-for a non-draft form is only this separate, dedicated preview page/tab and its enabled-inputs /
-validation-panel view.
+Same `Finding` shape as `paste-validate-endpoint.md` (`../data-model.md`). No `sanitizedHtml` is
+returned — nothing here is ever inserted anywhere; this call is purely diagnostic, reusing
+`validateFullForm` (Decision 2 in `research.md`) rather than `validateFragment`.
 
-## View/DOM contract
+### Response — other statuses
 
-`findings` is serialized into the page (mirroring how the existing route already inlines
-`title` as `var title = !{JSON.stringify(title)};`) so client script can read it without a
-second request:
+Same as `paste-validate-endpoint.md`: `400` (missing/empty `currentFormHtml`), `403`
+(`canWriteMw`), `404` (`exist`), and `reqUtils.status`'s existing response when the form is not in
+draft status.
+
+### Idempotency
+
+Pure function of its input and the target form's permission/status, exactly like
+`paste-validate`. Safe to call as often as the refresh triggers below require.
+
+## Layout change: side-by-side editing and preview
+
+`views/form-builder.jade`'s draft-only block wraps `#output` in a two-column layout. Today:
 
 ```jade
-script(type='text/javascript').
-  var title = !{JSON.stringify(title)};
-  var findings = !{JSON.stringify(findings)};
+.well-large
+  form.form-horizontal#output
+    != html
 ```
 
-Each finding with a non-null `selectorHint` corresponds to one rendered element in `#output`,
-located the same way the existing `validationMessage()` function in `validation.js` already
-walks `form.elements` / `.control-group` ancestry — by position among the form's controls, not by
-adding new markup to every element up front. No new `data-*` attribute is required on every
-control; the extended script locates the Nth matching finding to the Nth matching control the
-same way the existing per-element loop already does.
-
-## Behavior change to the existing toggle
-
-`#show-validation` / `#hide-validation` (`form-viewer.js`) and `validationMessage()`
-(`validation.js`) are extended, not replaced:
-
-- `validationMessage()` keeps producing its existing per-control native-validity summary
-  (required/filled, HTML5 constraint messages).
-- A new, small addition appends one line per `flagged` finding to the same `#validation` summary
-  panel, and adds a shared "flagged" visual treatment (reusing the existing `.invalid` class
-  styling already used by `markValidity()`, extended to controls identified by a finding rather
-  than only by `checkValidity()`) to the corresponding element in `#output`.
-- `#show-validation` continues to reveal the (now combined) summary; `#hide-validation` continues
-  to hide it and remove the per-element marks — exactly their existing responsibilities today,
-  just over a combined data set.
-
-## Toolbar label change and draft-only gating
-
-`views/form-builder.jade`'s existing button sits in its own unconditional `.btn-group`, rendered
-regardless of `status`, immediately before the `if (status === 0)` block that already holds
-"Import," "Save as," and "Generate numbering":
-
-```jade
-.btn-group
-  a.btn.btn-info#preview(data-toggle='tooltip', title='the form needs be saved first', href='preview', target='#{viewConfig.linkTarget}') Preview
-if (status === 0)
-  .btn-group
-    button.btn.btn-primary#import(...) Import
-  ...
-```
-
-Per FR-014, this button moves inside that same `if (status === 0)` block — alongside Import,
-Save as, and Generate numbering, the other actions already restricted to draft — and its label
-changes:
+becomes, inside the same `if (status === 0)` region that already gates the rest of the editing
+toolbar (for any other status, the single-column block above is unchanged — no live preview, no
+second column):
 
 ```jade
 if (status === 0)
-  .btn-group
-    a.btn.btn-info#preview(data-toggle='tooltip', title='the form needs be saved first', href='preview', target='#{viewConfig.linkTarget}') Preview and Validate
-  .btn-group
-    button.btn.btn-primary#import(...) Import
-  ...
+  .row-fluid
+    .span6
+      .well-large
+        form.form-horizontal#output
+          != html
+    .span6
+      #live-preview.well-large
+      #live-preview-findings
+else
+  .well-large
+    form.form-horizontal#output
+      != html
 ```
 
-No change to the existing "must save first" guard in `form-builder.js`'s `$('#preview').click`
-handler (FR-012) — only the label, the button's position relative to the `if (status === 0)`
-guard, and the destination page's behavior (via the route-level gate above) change.
+`#live-preview` is where the shared rendering module (below) renders the current content as a
+traveler would see it (inputs enabled, no edit buttons); `#live-preview-findings` is where it
+lists each flagged finding's reason, mirroring the paste modal's layout.
+
+The old, unconditional `#preview` button/`.btn-group` is removed entirely from the toolbar — there
+is no separate action to click, because the panel is always present while editing a draft.
+
+## Shared rendering module: `public/javascripts/lib/finding-renderer.js`
+
+A new, small module — not an extension of `validation.js` or `form-viewer.js` (Decision 9) — used
+by **both** the paste modal (US1, `contracts/paste-validate-endpoint.md`'s "Modal preview/DOM
+contract") and this panel:
+
+```js
+// renders `html` into `$container`, enabling inputs, and marks the element at each
+// non-null `selectorHint` with the existing `.invalid` styling plus its `reason` as a title;
+// returns nothing — callers read findings from the same array they passed in.
+export function renderWithFindings($container, html, findings) { /* ... */ }
+```
+
+This panel calls it as `renderWithFindings($('#live-preview'), currentFormHtml, findings)` after
+every refresh (see below); the paste modal calls it the same way against its own preview pane.
+
+## Refresh triggers
+
+`public/javascripts/form-builder.js` calls `POST /forms/:id/validate-current` with
+`{ currentFormHtml: $('#output').html() }` and re-renders the panel via `finding-renderer.js`:
+
+- after "Done" finishes editing a control (existing `done_button` handler),
+- after a paste is accepted into `#output` (US1's modal "Insert" handler),
+- after the unique-name check runs (US2's `$('#check-names').click` handler),
+- **and, per FR-017, inside `sendRequest`'s existing `.fail()` handler** — today that handler only
+  does `$('form#output').fadeTo('slow', 1)` with no detail; it is extended to also trigger this
+  refresh, so the moment a Save attempt is rejected, the panel already reflects the content that
+  was just rejected and calls out whatever caused it, with no extra action from the author.
+
+It is intentionally **not** refreshed on every keystroke (see Assumptions in `../spec.md`), to
+avoid re-validating on every input event while the author is still typing.

@@ -60,29 +60,33 @@ smoke test on `POST /forms/:id/paste-validate` (including the unsaved-duplicate 
 Automate as part of `test/lib/form-content-validator-test.js` if the grouping/collision logic is
 exposed as a pure function, plus an e2e assertion in the same spec as Scenario 1 or 3.
 
-## Scenario 3 — Preview and Validate (US3 / FR-010–FR-012, FR-014)
+## Scenario 3 — Live side-by-side preview and validation (US3 / FR-010–FR-014, FR-017)
 
-1. With unsaved edits present, click "Preview and Validate." **Expect**: the existing
-   "save first" modal appears (unchanged behavior) instead of navigating away.
-2. Save, then click "Preview and Validate" again. **Expect**: navigation to the existing preview
-   page, now carrying the `findings` computed over the saved `form.html`
-   (`contracts/preview-and-validate-findings.md`).
-3. Click "Show validation." **Expect**: the existing native-validity summary appears, now
-   including a line for the still-unrecognized bare `<input>` from Scenario 1, with its element
-   visibly marked in `#output` the same way an invalid required field already is.
-4. Open "Preview and Validate" on a form with no outstanding findings. **Expect**: the summary
-   shows no flagged entries.
-5. Submit the form for review (advancing it out of draft status). **Expect**: the "Preview and
-   Validate" button no longer appears on the form builder page, and navigating directly to
-   `GET /forms/:id/preview` no longer succeeds — per FR-014, all three of this feature's
-   capabilities, including this one, are draft-only. The form's rendered content is still visible
-   inline on the form-builder page itself for anyone who can read it (e.g. a reviewer at status
-   `0.5`), so this only removes the separate preview page/tab, not all visibility into the form.
+1. Open the form builder for a draft (`status: 0`) form. **Expect**: the page shows two columns —
+   the editing canvas on the left (`#output`, as today), and a live preview panel on the right
+   (`#live-preview` / `#live-preview-findings`) rendering the same content as a traveler would see
+   it. No navigation, no separate tab.
+2. Edit two different fields so they end up with the same name (e.g., hand-type the same userkey
+   into two controls' edit forms, or paste a segment from Scenario 1 that reuses an existing
+   field's name and accept it). Do **not** fix it yet.
+3. Click "Save." **Expect**: the server rejects the save (`model/form.js`'s pre-save hook, same
+   400 it already returns today), and — per FR-017 — the right-side panel automatically refreshes
+   using the content that was just rejected, calling out the duplicated field with a reason. No
+   navigation occurred; the save did not succeed.
+4. Fix the duplicate and click Save again. **Expect**: the save succeeds, and the panel still
+   reflects the current (now-valid) content.
+5. Make an unrelated edit (finish editing a control, insert a paste, or run the unique-name
+   check) without attempting to save. **Expect**: the right-side panel updates to reflect that
+   edit on its own, without a save attempt.
+6. Open the builder on a form with no outstanding issues. **Expect**: the panel shows a clean
+   rendering with nothing called out.
+7. Advance a form out of draft status (e.g., submit for review). **Expect**: the two-column
+   layout and the panel disappear — the page shows the existing single-column, read-only
+   rendering instead, since per FR-014 this capability is draft-only, same as the other two.
 
-Automate as `e2e/us1-paste-and-validate.spec.js` (or split across `us1`/`us2`/`us3` files
-matching the spec's user-story numbering, consistent with the existing `e2e/us1-form-lifecycle.spec.js`
-/ `e2e/us2-traveler-lifecycle.spec.js` convention), driving the real builder and preview pages
-rather than calling the endpoint directly.
+Automate as `e2e/us3-live-preview.spec.js` (naming per the existing `e2e/us1-form-lifecycle.spec.js`
+/ `e2e/us2-traveler-lifecycle.spec.js` convention), driving the real builder page — including a
+real rejected Save — rather than calling `POST /forms/:id/validate-current` directly.
 
 ## Success criteria traceability
 
@@ -91,5 +95,6 @@ rather than calling the endpoint directly.
 | SC-001 (fast, pre-save feedback) | Scenario 1, step 3 |
 | SC-002 (100% unsafe content removed) | Scenario 1, steps 3 and 6 |
 | SC-003 (no missing/duplicate names after check) | Scenario 2 |
-| SC-004 (flagged ⇒ genuinely broken) | Scenario 1 step 3 cross-checked against Scenario 1 step 7 (save succeeds) and Scenario 3 step 3 (same element still flagged post-save) |
+| SC-004 (flagged ⇒ genuinely broken) | Scenario 1 step 3 cross-checked against Scenario 1 step 7 (save succeeds) and Scenario 3 step 3 (same field flagged, and the save that would have persisted it is in fact rejected) |
 | SC-005 (fewer review rejections from non-functional fields) | Not directly runnable here — tracked operationally after rollout, not a one-time quickstart check |
+| SC-006 (diagnose a rejected save from the live preview alone) | Scenario 3, steps 2–3 |

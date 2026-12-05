@@ -23,8 +23,9 @@ subsequently clicks the existing "Save" button.
 ### Validation Finding
 
 One flagged (or explicitly "clean") result produced by `lib/form-content-validator.js`. Shape
-(used identically by both the paste endpoint and the extended preview route — see
-`contracts/paste-validate-endpoint.md` and `contracts/preview-and-validate-findings.md`):
+(used identically by both new endpoints — see `contracts/paste-validate-endpoint.md` and
+`contracts/preview-and-validate-findings.md`, the latter now backing `POST /forms/:id/validate-current`
+rather than the retired `GET /forms/:id/preview` — per Decision 8 in `research.md`):
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -33,7 +34,7 @@ One flagged (or explicitly "clean") result produced by `lib/form-content-validat
 | `reasonCode` | string | Machine-readable reason, one of the fixed set below. |
 | `reason` | string | Plain-language explanation shown to the author (FR-003). |
 | `excerpt` | string | Short, escaped HTML snippet identifying which part of the input this finding is about, for display in a findings list. |
-| `selectorHint` | string \| null | A hint (e.g., an index path or an assigned temporary marker) the client uses to locate and highlight the corresponding element in the rendered DOM. Used concretely in both surfaces per FR-016 and Decision 7 in `research.md`: in the paste modal's live preview pane (against the rendered `sanitizedHtml`) and in the whole-form preview page (against the rendered `#output`). `null` when the finding applies to the segment as a whole (e.g., "nothing recognizable was pasted"). |
+| `selectorHint` | string \| null | A hint (e.g., an index path or an assigned temporary marker) the client uses to locate and highlight the corresponding element in the rendered DOM. Used concretely in both surfaces, via the shared `public/javascripts/lib/finding-renderer.js` module (FR-016, Decisions 7–9 in `research.md`): in the paste modal's preview pane (against the rendered `sanitizedHtml`) and in the whole-form live preview panel (against its own rendering of the current `#output`). `null` when the finding applies to the segment as a whole (e.g., "nothing recognizable was pasted"). |
 
 Fixed `reasonCode` set (drives the plain-language `reason` text; extend only with a corresponding
 spec/plan update, not silently):
@@ -66,7 +67,12 @@ by `lib/form-content-validator.js`).
 
 ## State/lifecycle touchpoints
 
-No new state is introduced. All three capabilities are additionally gated to `Form.status === 0`
+No new state is introduced. All three capabilities — including the live preview panel, which
+replaces the retired `GET /forms/:id/preview` — are additionally gated to `Form.status === 0`
 (draft), the same gate `PUT /forms/:id/` already enforces, per Constitution Principle I. The
 existing `Form` state machine (`0` draft → `0.5` under review → `1` released → `2` archived) is
-unchanged.
+unchanged. A rejected Save attempt (the `pre('save')` hook in `model/form.js` throwing a
+`FormError`, surfaced as an HTTP error from `PUT /forms/:id/`) never changes `Form.status` or
+`Form.html` — the document is simply never written — which is precisely why the live preview
+panel (Decision 8) must be fed from the browser's current content rather than from re-reading the
+document afterward.
