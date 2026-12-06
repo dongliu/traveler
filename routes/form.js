@@ -30,6 +30,7 @@ const tag = require('../lib/tag');
 const formModel = require('../model/form');
 const reviewLib = require('../lib/review');
 const userNames = require('../lib/user-names');
+const formContentValidator = require('../lib/form-content-validator');
 
 const Form = mongoose.model('Form');
 const FormFile = mongoose.model('FormFile');
@@ -434,42 +435,34 @@ module.exports = function(app) {
           .send('you are not authorized to access this resource');
       }
 
-      if (form.archived) {
-        return res.redirect(
-          `${
-            req.proxied ? authConfig.proxied_service : authConfig.service
-          }/forms/${req.params.id}/preview`
-        );
-      }
-
       const isReviewer = checkReviewer(form, req.session.userid);
       const allApproved = form.allApproved();
       debug(`all approved: ${allApproved}`);
 
-      if (access === 1 && form.isBuilder()) {
-        return res.render(
-          'form-builder',
-          routesUtilities.getRenderObject(req, {
-            id: req.params.id,
-            title: form.title,
-            html: form.html,
-            status: form.status,
-            statusText: formModel.statusMap[`${form.status}`],
-            _v: form._v,
-            formType: form.formType,
-            prefix: req.proxied ? req.proxied_prefix : '',
-            isReviewer,
-            allApproved,
-            review: form.__review,
-            released_form_version_mgmt: config.app.released_form_version_mgmt,
-          })
-        );
-      }
-
-      return res.redirect(
-        `${
-          req.proxied ? authConfig.proxied_service : authConfig.service
-        }/forms/${req.params.id}/preview`
+      // Builder editing (the two-column editing/live-preview layout and its
+      // toolbar) is only ever shown when the requester has write access and
+      // the form is in a builder-eligible state; an archived form or a
+      // read-only viewer still gets this same page, just rendered
+      // read-only — see views/form-builder.jade's `canEdit` gate. This
+      // replaces the old redirect to the now-retired GET /forms/:id/preview.
+      const canEdit = access === 1 && form.isBuilder() && !form.archived;
+      return res.render(
+        'form-builder',
+        routesUtilities.getRenderObject(req, {
+          id: req.params.id,
+          title: form.title,
+          html: form.html,
+          status: form.status,
+          statusText: formModel.statusMap[`${form.status}`],
+          _v: form._v,
+          formType: form.formType,
+          prefix: req.proxied ? req.proxied_prefix : '',
+          isReviewer,
+          allApproved,
+          canEdit,
+          review: form.__review,
+          released_form_version_mgmt: config.app.released_form_version_mgmt,
+        })
       );
     }
   );
@@ -561,24 +554,6 @@ module.exports = function(app) {
         return res.sendFile(path.resolve(data.file.path));
       }
       return res.status(500).send('it is not a file');
-    }
-  );
-
-  app.get(
-    '/forms/:id/preview',
-    auth.ensureAuthenticated,
-    reqUtils.exist('id', Form),
-    reqUtils.canReadMw('id'),
-    function(req, res) {
-      const form = req[req.params.id];
-      return res.render(
-        'form-viewer',
-        routesUtilities.getRenderObject(req, {
-          id: req.params.id,
-          title: form.title,
-          html: form.html,
-        })
-      );
     }
   );
 
@@ -1058,6 +1033,59 @@ module.exports = function(app) {
       } catch (error) {
         return res.status(500).send(error.message);
       }
+    }
+  );
+
+  // Paste-and-validate (specs/009-paste-html-validate, User Story 1): checks
+  // a pasted HTML segment before it is ever inserted into the form, without
+  // requiring a save. The duplicate-check context is the client's current,
+  // possibly-unsaved #output content (req.body.currentFormHtml), not
+  // req[req.params.id].html — see research.md Decision 6. This route only
+  // reads/writes nothing on Form; :id is used solely for the permission and
+  // draft-status checks below.
+  app.post(
+    '/forms/:id/paste-validate',
+    auth.ensureAuthenticated,
+    reqUtils.exist('id', Form),
+    reqUtils.canWriteMw('id'),
+    reqUtils.status('id', [0]),
+    function(req, res) {
+      const { html, currentFormHtml } = req.body;
+      if (typeof html !== 'string' || !html.trim()) {
+        return res.status(400).send('html is required');
+      }
+      if (
+        currentFormHtml !== undefined &&
+        typeof currentFormHtml !== 'string'
+      ) {
+        return res.status(400).send('currentFormHtml must be a string');
+      }
+      const result = formContentValidator.validateFragment(
+        html,
+        currentFormHtml || ''
+      );
+      return res.status(200).json(result);
+    }
+  );
+
+  // Live preview and validation (specs/009-paste-html-validate, User Story
+  // 3): validates the builder's current #output content for internal
+  // consistency, without requiring a save — specifically so it can show
+  // what caused a rejected Save attempt, which by definition was never
+  // persisted. Replaces the retired GET /forms/:id/preview.
+  app.post(
+    '/forms/:id/validate-current',
+    auth.ensureAuthenticated,
+    reqUtils.exist('id', Form),
+    reqUtils.canWriteMw('id'),
+    reqUtils.status('id', [0]),
+    function(req, res) {
+      const { currentFormHtml } = req.body;
+      if (typeof currentFormHtml !== 'string' || !currentFormHtml.trim()) {
+        return res.status(400).send('currentFormHtml is required');
+      }
+      const result = formContentValidator.validateFullForm(currentFormHtml);
+      return res.status(200).json(result);
     }
   );
 

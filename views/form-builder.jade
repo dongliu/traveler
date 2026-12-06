@@ -83,12 +83,24 @@ block content
                   .btn-group
                     button.btn.btn-primary#submit-review(data-toggle='tooltip', title='Report review result') Report
 
-    .well-large
-      form.form-horizontal#output
-        != html
+    if (status === 0 && canEdit && isAdmin)
+      .row-fluid
+        .span12#output-column
+          .well-large
+            form.form-horizontal#output
+              != html
+        .span6.hide#live-preview-column
+          .well
+            h4 Preview and Validate
+            form.form-horizontal#live-preview
+            #live-preview-findings
+    else
+      .well-large
+        form.form-horizontal#output
+          != html
   .button-footer.container
     //- edit controls available for draft
-    if (status === 0)
+    if (status === 0 && canEdit)
       .btn-group.dropup
         button.btn.dropdown-toggle(data-toggle='dropdown')#input-items Basic inputs
           span.caret
@@ -127,19 +139,24 @@ block content
         button.btn#adjust(data-toggle='tooltip', title="reorders whole input fields; a checkbox set's own options are reordered with its Up/Down buttons") Adjust location
       .btn-group
         button.btn.btn-primary#save Save
-    .btn-group
-      a.btn.btn-info#preview(data-toggle='tooltip', title='the form needs be saved first', href='preview', target='#{viewConfig.linkTarget}') Preview
-    if (status === 0)
+    if (status === 0 && canEdit && isAdmin)
+      .btn-group
+        button.btn#toggle-live-preview(data-toggle='tooltip', title='show or hide the live preview and validation panel') Show preview and validation
+      .btn-group
+        button.btn.btn-primary#paste-html(data-toggle='tooltip', title='paste an HTML segment to check and insert') Paste HTML
+      .btn-group
+        button.btn#fix-unique-names(data-toggle='tooltip', title='name any input missing a unique name, and regenerate names in the section just pasted from HTML') Fix unique names
+    if (status === 0 && canEdit)
       .btn-group
         button.btn.btn-primary#import(data-toggle='tooltip', title='import the content of a form') Import
       .btn-group
         button.btn.btn-primary#saveas(data-toggle='tooltip', title='create a copy of current form') Save as
-    if (status === 0)
+    if (status === 0 && canEdit)
       .btn-group
         button.btn.btn-primary#numbering(data-toggle='tooltip', title='generate section numbers') Generate numbering
     .btn-group
       button.btn.btn-warning#archive(data-toggle='tooltip', title='archive the form') Archive
-    if (status === 0)
+    if (status === 0 && canEdit)
       .btn-group
         a.btn.btn-primary#version(data-toggle='tooltip', title='Check and switch versions', href='./version-mgmt', target='#{viewConfig.linkTarget}') Version control
       .btn-group
