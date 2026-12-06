@@ -457,6 +457,13 @@ button.editable {
   padding-bottom: 160px;
 }
 
+/* The page-footer (version link) is the last element on the page; give it the
+   same trailing clearance so it isn't left sitting under the fixed
+   .button-footer at max scroll either. */
+.form-builder-page ~ .page-footer {
+  margin-bottom: 160px;
+}
+
 /**
  * Responsive
  */
