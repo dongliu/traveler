@@ -1081,7 +1081,7 @@ module.exports = function(app) {
     reqUtils.status('id', [0]),
     function(req, res) {
       const { currentFormHtml } = req.body;
-      if (typeof currentFormHtml !== 'string' || !currentFormHtml.trim()) {
+      if (typeof currentFormHtml !== 'string') {
         return res.status(400).send('currentFormHtml is required');
       }
       const result = formContentValidator.validateFullForm(currentFormHtml);

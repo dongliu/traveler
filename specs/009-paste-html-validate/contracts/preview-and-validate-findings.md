@@ -36,7 +36,7 @@ app.post(
   reqUtils.status('id', [0]),
   function(req, res) {
     const html = req.body.currentFormHtml;
-    if (typeof html !== 'string' || !html.trim()) {
+    if (typeof html !== 'string') {
       return res.status(400).send('currentFormHtml is required');
     }
     const { findings } = formContentValidator.validateFullForm(html);
@@ -62,9 +62,11 @@ server-side authorization.
 Unlike `paste-validate`, there is only one content field — this endpoint
 validates one complete document for internal consistency (structure and
 duplicates within itself), not a segment against separate existing content.
-`currentFormHtml` is required and must be non-empty (400 otherwise): unlike a
-paste, which can legitimately be empty before the author has typed anything,
-there is always _something_ in `#output` once a form builder page has loaded.
+`currentFormHtml` must be present and a string (400 otherwise — a malformed
+request), but it is _not_ required to be non-empty: a brand-new, unsaved form
+has nothing yet in `#output`, and that is a legitimate state to validate, not an
+error — it simply returns no findings (`validateFullForm('')` already returns
+`{ findings: [] }`, per `lib/form-content-validator.js`).
 
 `:id` is used only for the permission and draft-status checks, exactly as in
 `paste-validate` — this route never reads or writes `Form.html`.
@@ -93,9 +95,9 @@ rather than `validateFragment`.
 
 ### Response — other statuses
 
-Same as `paste-validate-endpoint.md`: `400` (missing/empty `currentFormHtml`),
-`403` (`canWriteMw`), `404` (`exist`), and `reqUtils.status`'s existing response
-when the form is not in draft status.
+`400` (`currentFormHtml` missing or not a string — not for being empty, see
+above), `403` (`canWriteMw`), `404` (`exist`), and `reqUtils.status`'s existing
+response when the form is not in draft status.
 
 ### Idempotency
 

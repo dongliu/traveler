@@ -433,3 +433,28 @@ already edit and save the form.
 - Also add `isAdmin` enforcement to the two POST routes — rejected as out of
   scope: the request was about button visibility, and the routes' existing
   write-access/draft-status gate already governs who may legitimately call them.
+
+## Bugfix: `POST /forms/:id/validate-current` wrongly 400'd on a brand-new form
+
+**Bug**: On creating a new form, the page's initial, automatic
+`refreshLivePreview()` call (`public/javascripts/form-builder.js`, run on every
+page load per FR-010/FR-012) sent `currentFormHtml: ''` — a brand-new form's
+`#output` is legitimately empty — and the route rejected it with
+`400 currentFormHtml is required`, surfacing that raw error text to the author
+on a page where nothing was actually wrong.
+
+**Root cause**: The route's guard,
+`if (typeof currentFormHtml !== 'string' || !currentFormHtml.trim())`, was
+written on the mistaken assumption (documented, and now corrected, in
+`contracts/preview-and-validate-findings.md`) that "there is always _something_
+in `#output` once a form builder page has loaded" — true for an existing form
+being edited, false for one just created. `lib/form-content-validator.js`'s
+`validateFullForm` already handles empty input correctly (returns
+`{ findings: [] }`); the route never reached it.
+
+**Fix**: Narrowed the guard to `typeof currentFormHtml !== 'string'` — still a
+400 for a genuinely malformed request (the field missing or of the wrong type),
+but an empty or whitespace-only string (a form with nothing in it yet) now
+reaches `validateFullForm` and correctly comes back as a clean "nothing to flag"
+result, matching how the live preview already behaves for any other form with no
+outstanding issues (quickstart.md Scenario 3, step 7).

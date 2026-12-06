@@ -79,11 +79,22 @@ describe('routes/form.js POST /forms/:id/validate-current', function() {
     res.status.calledWith(400).should.be.true;
   });
 
-  it('responds 400 when currentFormHtml is empty/whitespace-only', function() {
+  it('responds 200 with no findings when currentFormHtml is empty (a brand-new, unsaved form)', function() {
+    const req = { body: { currentFormHtml: '' } };
+    const res = makeRes();
+    finalHandler(req, res);
+    res.status.calledWith(200).should.be.true;
+    const result = res.json.firstCall.args[0];
+    result.findings.should.deep.equal([]);
+  });
+
+  it('responds 200 with no findings when currentFormHtml is whitespace-only', function() {
     const req = { body: { currentFormHtml: '   ' } };
     const res = makeRes();
     finalHandler(req, res);
-    res.status.calledWith(400).should.be.true;
+    res.status.calledWith(200).should.be.true;
+    const result = res.json.firstCall.args[0];
+    result.findings.should.deep.equal([]);
   });
 
   it('responds 200 with findings for a valid request, never touching Form.html', function() {
