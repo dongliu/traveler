@@ -49,18 +49,22 @@ function createInitialTable() {
 
 function doAddRow($table) {
   const colCount = getColCount($table);
+  // getDataRows() includes the column-header row (no "Row N" label of its own),
+  // so its length already equals the next row number.
   const rowCount = getDataRows($table).length;
-  let html = `<tr>${headerCell(`Row ${rowCount + 1}`)}`;
+  let html = `<tr>${headerCell(`Row ${rowCount}`)}`;
   for (let c = 1; c < colCount; c++) html += emptyCell();
   html += '</tr>';
   $table.find('tbody').append(html);
 }
 
 function doAddColumn($table) {
+  // getColCount() includes the row-label column (no "Column N" label of its own),
+  // so its value already equals the next column number.
   const colCount = getColCount($table);
   getDataRows($table).each(function (i) {
     const $cells = $(this).children('th, td').not('.table-row-ctrl');
-    const newCell = i === 0 ? headerCell(`Column ${colCount + 1}`) : emptyCell();
+    const newCell = i === 0 ? headerCell(`Column ${colCount}`) : emptyCell();
     $cells.last().after(newCell);
   });
 }

@@ -1414,6 +1414,13 @@ function binding_events() {
       default:
         console.log(`input type ${type} not implemented.`);
     }
+
+    // Bring the newly opened spec well into view; on a long form it can land
+    // under the fixed top navbar or bottom button-footer otherwise.
+    const $specWell = $('#output .well.spec');
+    if ($specWell.length) {
+      $specWell[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
   });
 
   $('#save').click(function(e) {
