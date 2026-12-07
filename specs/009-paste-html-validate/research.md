@@ -458,3 +458,26 @@ but an empty or whitespace-only string (a form with nothing in it yet) now
 reaches `validateFullForm` and correctly comes back as a clean "nothing to flag"
 result, matching how the live preview already behaves for any other form with no
 outstanding issues (quickstart.md Scenario 3, step 7).
+
+## Bugfix: the live preview went stale after removing, duplicating, or reordering a control on the left
+
+**Bug**: `refreshLivePreview()` (FR-012/FR-013) was only called from the edit
+cycle's "Done" button, "Fix unique names", and an accepted paste — not from the
+three toolbar actions that mutate `#output`'s committed content directly,
+without going through that edit/Done cycle: the per-control "remove" button, the
+per-control "duplicate" button, and finishing a drag-and-drop reorder (clicking
+"Adjust location" a second time, to turn it back off). After any of these, the
+panel kept showing whatever it last rendered until some other, unrelated action
+happened to refresh it — e.g. the panel could still show a now-deleted field's
+old duplicate-name warning, or miss a genuinely new duplicate introduced by a
+duplicated control.
+
+**Fix**: Added a `refreshLivePreview()` call right after each of the three
+actions' DOM mutation in `public/javascripts/form-builder.js`: the "remove"
+click handler (alongside its existing `updateSectionNumbers()` call), the
+"duplicate" click handler (same), and the `#adjust` toggle's "turn reordering
+off" branch (alongside `$('#output').sortable('destroy')`). Checkbox-set and
+table-cell edits were already covered — those are made within a
+`.control-group-wrap[data-status="editing"]` well and only committed via the
+same generic "Done" button (`done_button()`) that already calls
+`refreshLivePreview()`.

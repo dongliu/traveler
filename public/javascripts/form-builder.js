@@ -1476,6 +1476,7 @@ function binding_events() {
       $('#fix-unique-names').removeAttr('disabled');
       $('#more').removeAttr('disabled');
       $('#output').sortable('destroy');
+      refreshLivePreview();
     }
   });
   $('#output').on('mouseenter', '.control-group-wrap', function(e) {
@@ -1511,6 +1512,7 @@ function binding_events() {
       }
       $cgr.closest('.control-group-wrap').remove();
       updateSectionNumbers();
+      refreshLivePreview();
     }
   );
 
@@ -1550,6 +1552,7 @@ function binding_events() {
       .closest('.control-group-wrap')
       .after(cloned);
     updateSectionNumbers();
+    refreshLivePreview();
   });
 
   $('#output').on('click', '.control-focus a.btn[title="edit"]', function(e) {
