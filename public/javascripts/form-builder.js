@@ -13,8 +13,16 @@ import {
 } from './lib/checkbox-set.js';
 import { table_edit, binding_table_events } from './lib/table-builder.js';
 import { mceConfig } from './lib/mce-config.js';
+import { renderWithFindings } from './lib/finding-renderer.js';
 
 let initHtml = '';
+
+// The top-level #output nodes most recently inserted by an accepted paste
+// (specs/009-paste-html-validate User Story 2's "Fix unique names"), or
+// null once consumed/if nothing has been pasted since the last fix. A
+// paste can carry over names copied from elsewhere, so this section gets
+// its names force-regenerated rather than just filled in when missing.
+let lastPastedNodes = null;
 
 /**
  * send request with data, and exec cb on response
@@ -73,7 +81,96 @@ function sendRequest(data, cb, option) {
     })
     .fail(function() {
       $('form#output').fadeTo('slow', 1);
+      // FR-017: a rejected save was never persisted, so the live preview
+      // (if present) must reflect exactly the content that was just
+      // rejected, not a database read — refresh it here rather than
+      // requiring the author to do anything else. The panel is hidden by
+      // default, so reveal it too: this is exactly the moment the author
+      // needs to see it, and it would otherwise update invisibly.
+      refreshLivePreview({ reveal: true });
     });
+}
+
+/**
+ * Switch the page into the side-by-side layout: shrink the editing column
+ * to make room for the live preview and validation column, show that
+ * column, and flip the toggle button's label to match.
+ *
+ * @return  {void}
+ */
+function showLivePreviewPanel() {
+  $('#output-column')
+    .removeClass('span12')
+    .addClass('span6');
+  $('#live-preview-column').removeClass('hide');
+  $('#toggle-live-preview').text('Hide preview and validation');
+}
+
+/**
+ * Return to the default, builder-only layout: hide the live preview and
+ * validation column, give the editing column the full width back, and
+ * flip the toggle button's label to match.
+ *
+ * @return  {void}
+ */
+function hideLivePreviewPanel() {
+  $('#live-preview-column').addClass('hide');
+  $('#output-column')
+    .removeClass('span6')
+    .addClass('span12');
+  $('#toggle-live-preview').text('Show preview and validation');
+}
+
+/**
+ * Recompute and re-render the live side-by-side preview and validation
+ * panel (specs/009-paste-html-validate User Story 3) from the builder's
+ * current #output content. A safe no-op when the panel isn't present on
+ * the page (non-draft status, or read-only viewer — see
+ * views/form-builder.jade's `canEdit` gate). The panel is hidden by
+ * default; this always refreshes its content regardless, so it is current
+ * whenever the author chooses to look, and only forces it open when
+ * `options.reveal` is set (specifically, on a rejected save).
+ *
+ * @param   {Object}  [options]
+ * @param   {boolean} [options.reveal]  force the panel open once refreshed
+ *
+ * @return  {void}
+ */
+function refreshLivePreview(options) {
+  const reveal = Boolean(options && options.reveal);
+  const $livePreview = $('#live-preview');
+  if ($livePreview.length === 0) {
+    return;
+  }
+  cleanBeforeSave();
+  const currentFormHtml = $('#output').html();
+  $.ajax({
+    url: `${window.location.pathname}validate-current`,
+    type: 'POST',
+    contentType: 'application/json',
+    data: JSON.stringify({ currentFormHtml }),
+  }).done(function(result) {
+    renderWithFindings($livePreview, currentFormHtml, result.findings);
+    // Findings attached to an element (selectorHint !== null) are already
+    // shown inline, right below that element, by renderWithFindings;
+    // only standalone findings (nothing to attach to) need to be listed
+    // here too.
+    const $findingsList = $('#live-preview-findings').empty();
+    result.findings
+      .filter(function(finding) {
+        return (
+          finding.classification === 'flagged' && finding.selectorHint === null
+        );
+      })
+      .forEach(function(finding) {
+        $findingsList.append(
+          `<div class="alert alert-error">${finding.reason}</div>`
+        );
+      });
+    if (reveal) {
+      showLivePreviewPanel();
+    }
+  });
 }
 
 function archive_prior_released_forms(target) {
@@ -233,7 +330,107 @@ function done_button(view, $out) {
 
     updateSectionNumbers();
     $out.closest('.control-group-wrap').removeAttr('data-status');
+    refreshLivePreview();
   };
+}
+
+/**
+ * Scan every input/textarea under `$out` for a missing unique `name` and
+ * assign one automatically (specs/009-paste-html-validate User Story 2).
+ * A set of `type="radio"` inputs that already share a name, or that are
+ * found entirely unnamed within the same radio-group container, is
+ * treated as one unit needing exactly one generated name — see
+ * research.md Decision 3 — rather than one per radio button. Every
+ * generated name is checked against every name already present anywhere
+ * in `$out` and regenerated on collision (Decision 4), so this never
+ * produces a duplicate and never touches an element that already has a
+ * name.
+ *
+ * @param   {jQuery}  $out  the form content to scan (typically #output)
+ *
+ * @return  {number}  how many elements were given a new name
+ */
+function checkUniqueNames($out) {
+  const existingNames = new Set();
+  $('input, textarea', $out).each(function() {
+    const name = $(this).attr('name');
+    if (name) {
+      existingNames.add(name);
+    }
+  });
+
+  function freshName() {
+    let candidate = UID.generateShort();
+    while (existingNames.has(candidate)) {
+      candidate = UID.generateShort();
+    }
+    existingNames.add(candidate);
+    return candidate;
+  }
+
+  let fixedCount = 0;
+  const handledRadioGroups = new Map();
+
+  $('input, textarea', $out).each(function() {
+    const $el = $(this);
+    if ($el.attr('name')) {
+      return;
+    }
+    if ($el.attr('type') === 'radio') {
+      const $group = $el.closest('.radios, .control-group');
+      if ($group.length) {
+        const groupEl = $group[0];
+        if (handledRadioGroups.has(groupEl)) {
+          $el.attr('name', handledRadioGroups.get(groupEl));
+          fixedCount += 1;
+          return;
+        }
+        const name = freshName();
+        handledRadioGroups.set(groupEl, name);
+        $('input[type="radio"]', $group).each(function() {
+          if (!$(this).attr('name')) {
+            $(this).attr('name', name);
+            fixedCount += 1;
+          }
+        });
+        return;
+      }
+    }
+    $el.attr('name', freshName());
+    fixedCount += 1;
+  });
+
+  return fixedCount;
+}
+
+/**
+ * The "Fix unique names" action: force-regenerate every `name` within the
+ * section most recently inserted by an accepted paste (`lastPastedNodes`),
+ * since a paste can carry over names copied from elsewhere in the form —
+ * then fill in any still-missing names across the rest of `$out` via
+ * `checkUniqueNames`. Regenerating only ever clears `name`, never
+ * `data-userkey`, which the author may have set deliberately.
+ *
+ * @param   {jQuery}  $out  the form content to scan (typically #output)
+ *
+ * @return  {{regeneratedCount: number, missingFixed: number}}
+ *   `regeneratedCount` is how many names were cleared and reassigned from
+ *   the pasted section; `missingFixed` is the total assigned by the
+ *   subsequent fill-in-missing pass, which includes those same elements.
+ */
+function fixUniqueNames($out) {
+  let regeneratedCount = 0;
+  if (lastPastedNodes && lastPastedNodes.closest('#output').length) {
+    $('input, textarea', lastPastedNodes).each(function() {
+      if ($(this).attr('name')) {
+        $(this).removeAttr('name');
+        regeneratedCount += 1;
+      }
+    });
+  }
+  lastPastedNodes = null;
+  const missingFixed = checkUniqueNames($out);
+  return { regeneratedCount, missingFixed };
 }
 
 function add_new_cgr($cgr, $new_cgr, $buttons, $edit) {
@@ -1261,7 +1458,8 @@ function binding_events() {
       $('#input-items').attr('disabled', true);
       $('#struct-items').attr('disabled', true);
       $('#save').attr('disabled', true);
-      $('#preview').attr('disabled', true);
+      $('#paste-html').attr('disabled', true);
+      $('#fix-unique-names').attr('disabled', true);
       $('#more').attr('disabled', true);
       $('#output').sortable({
         placeholder: 'ui-state-highlight',
@@ -1274,9 +1472,11 @@ function binding_events() {
       $('#input-items').removeAttr('disabled');
       $('#struct-items').removeAttr('disabled');
       $('#save').removeAttr('disabled');
-      $('#preview').removeAttr('disabled');
+      $('#paste-html').removeAttr('disabled');
+      $('#fix-unique-names').removeAttr('disabled');
       $('#more').removeAttr('disabled');
       $('#output').sortable('destroy');
+      refreshLivePreview();
     }
   });
   $('#output').on('mouseenter', '.control-group-wrap', function(e) {
@@ -1312,6 +1512,7 @@ function binding_events() {
       }
       $cgr.closest('.control-group-wrap').remove();
       updateSectionNumbers();
+      refreshLivePreview();
     }
   );
 
@@ -1351,6 +1552,7 @@ function binding_events() {
       .closest('.control-group-wrap')
       .after(cloned);
     updateSectionNumbers();
+    refreshLivePreview();
   });
 
   $('#output').on('click', '.control-focus a.btn[title="edit"]', function(e) {
@@ -1461,24 +1663,114 @@ function binding_events() {
     updateSectionNumbers();
   });
 
-  $('#preview').click(function(e) {
+  $('#toggle-live-preview').click(function(e) {
+    e.preventDefault();
+    if ($('#live-preview-column').hasClass('hide')) {
+      showLivePreviewPanel();
+    } else {
+      hideLivePreviewPanel();
+    }
+  });
+
+  $('#fix-unique-names').click(function(e) {
+    e.preventDefault();
     if ($('#output .well.spec').length) {
-      e.preventDefault();
       modalAlert(
-        'Save changes first',
-        'The form has been changed. Please save it before this action.'
+        'Finish editing first',
+        'Please close all the opened edit area by clicking the "Done" button first.'
       );
       return;
     }
-    cleanBeforeSave();
-    const html = $('#output').html();
-    if (html !== initHtml) {
-      e.preventDefault();
-      modalAlert(
-        'Save changes first',
-        'The form has been changed. Please save it before this action.'
+    const result = fixUniqueNames($('#output'));
+    const missingOnlyCount = result.missingFixed - result.regeneratedCount;
+    const parts = [];
+    if (result.regeneratedCount > 0) {
+      parts.push(
+        `regenerated ${result.regeneratedCount} name(s) in the section just pasted from HTML`
       );
     }
+    if (missingOnlyCount > 0) {
+      parts.push(
+        `assigned a name to ${missingOnlyCount} field(s) that were missing one`
+      );
+    }
+    const message =
+      parts.length > 0
+        ? `${parts.join('; and ')}.`
+        : 'No fields needed a name fixed.';
+    $('#message').append(
+      `<div class="alert alert-success"><button class="close" data-dismiss="alert">x</button>${message}</div>`
+    );
+    refreshLivePreview();
+  });
+
+  $('#paste-html').click(function(e) {
+    e.preventDefault();
+    if ($('#output .well.spec').length) {
+      modalAlert(
+        'Finish editing first',
+        'Please close all the opened edit area by clicking the "Done" button first.'
+      );
+      return;
+    }
+    $('#modalLabel').html('Paste HTML');
+    $('#modal .modal-body').empty();
+    $('#modal .modal-body').append(
+      '<div class="container-fluid"> <div class="row-fluid"> <div class="span6"> <textarea class="paste-html-input" rows="14" style="width:100%"></textarea> <div class="btn-group" style="margin-top:10px"> <button type="button" class="btn btn-primary paste-html-validate">Validate</button> </div> </div> <div class="span6"> <form class="well paste-html-preview"></form> <div class="paste-html-findings"></div> </div> </div> </div>'
+    );
+    $('#modal .modal-footer').html(
+      '<button value="confirm" class="btn btn-primary" disabled="disabled">Insert</button><button data-dismiss="modal" aria-hidden="true" class="btn">Cancel</button>'
+    );
+    $('#modal').modal('show');
+
+    let sanitizedHtml = null;
+
+    $('#modal .paste-html-validate').click(function() {
+      const html = $('#modal .paste-html-input').val();
+      sanitizedHtml = null;
+      $('#modal .modal-footer button[value="confirm"]').attr('disabled', true);
+      $.ajax({
+        url: `${window.location.pathname}paste-validate`,
+        type: 'POST',
+        contentType: 'application/json',
+        data: JSON.stringify({ html, currentFormHtml: $('#output').html() }),
+      }).done(function(result) {
+        sanitizedHtml = result.sanitizedHtml;
+        renderWithFindings(
+          $('#modal .paste-html-preview'),
+          result.sanitizedHtml,
+          result.findings
+        );
+        const $findings = $('#modal .paste-html-findings').empty();
+        result.findings.forEach(function(finding) {
+          if (finding.selectorHint !== null) {
+            return;
+          }
+          const alertClass =
+            finding.classification === 'flagged'
+              ? 'alert-error'
+              : 'alert-success';
+          $findings.append(
+            `<div class="alert ${alertClass}">${finding.reason ||
+              'Looks usable.'}</div>`
+          );
+        });
+        $('#modal .modal-footer button[value="confirm"]').removeAttr(
+          'disabled'
+        );
+      });
+    });
+
+    $('#modal button[value="confirm"]').click(function() {
+      if (!sanitizedHtml) {
+        return;
+      }
+      const $newNodes = $(sanitizedHtml);
+      $('#output').append($newNodes);
+      lastPastedNodes = $newNodes;
+      updateSectionNumbers();
+      refreshLivePreview();
+    });
   });
 
   $('#import').click(function(e) {
@@ -1750,4 +2042,6 @@ $(function() {
   binding_checkbox_set_events();
   // table specific events
   binding_table_events();
+  // initial render of the live preview panel, if present (status 0 + canEdit)
+  refreshLivePreview();
 });
