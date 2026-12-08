@@ -62,6 +62,7 @@ function filterEvent() {
 function dateColumn(title, key) {
   return {
     sTitle: title,
+    sType:'date',
     mData(source, type, val) {
       if (type === 'sort') {
         return source[key];
@@ -75,6 +76,7 @@ function dateColumn(title, key) {
 function longDateColumn(title, key, visible = true) {
   return {
     sTitle: title,
+    sType: 'date',
     mData(source, type, val) {
       if (type === 'sort') {
         return source[key];
@@ -87,28 +89,13 @@ function longDateColumn(title, key, visible = true) {
   };
 }
 
-function personSortValue(data) {
-  if (!data) {
-    return '';
-  }
-  if (typeof data === 'string') {
-    return data;
-  }
-  if (typeof data === 'number') {
-    return String(data);
-  }
-  return data.name || data.id || data._id || '';
-}
-
 function person(data) {
   if (data?.name) {
-    return `<a href = "/users/${data._id || data.id}" target="${linkTarget}" >${
-      data.name
-    }</a>`;
+    return data.name
   }
   const id = data?._id || data;
   if (id) {
-    return `<a href = "/users/${id}" target="${linkTarget}" >${id}</a>`;
+    return id
   }
   return '';
 }
@@ -116,13 +103,11 @@ function person(data) {
 function personColumn(title, key) {
   return {
     sTitle: title,
+    sType: 'string',
     mData: key,
     sDefaultContent: '',
     mRender(data, type) {
-      if (type === 'sort' || type === 'filter') {
-        return data.name || data.id || data;
-      }
-      return person(data);
+      return data.name || data.id || data;
     },
     bFilter: true,
   };
@@ -691,67 +676,44 @@ const createdOnColumn = longDateColumn('Created', 'createdOn');
 const createdByColumn = personColumn('Created by', 'createdBy');
 const ownerColumn = {
   sTitle: 'Owner',
+  sType: 'string',
   sDefaultContent: '',
   mData(source, type) {
     const owner = source.owner || source.createdBy;
-    if (type === 'sort' || type === 'filter') {
-      return personSortValue(owner);
-    }
-    if (owner) {
-      return person(owner);
-    }
-    return '';
+    return person(owner);
   },
   bFilter: true,
 };
 
 const travelerOwnerColumn = {
   sTitle: 'Owner',
+  sType: 'string',
   sDefaultContent: '',
   mData(source, type) {
     const owner = source.formOwner;
-    if (type === 'sort' || type === 'filter') {
-      return personSortValue(owner);
-    }
-    if (owner) {
-      return person(owner);
-    }
-    return '';
+    return person(owner);
   },
   bFilter: true,
 };
 
 const pulledByColumn = {
   sTitle: 'Pulled by',
+  sType: 'string',
   sDefaultContent: '',
   mData(source, type) {
     const pulledBy = source.owner || source.createdBy;
-    if (type === 'sort' || type === 'filter') {
-      return personSortValue(pulledBy);
-    }
-    if (pulledBy) {
-      return person(pulledBy);
-    }
-    return '';
+    return person(pulledBy);
   },
   bFilter: true,
 };
 
 const releasedTemplatedOwnerColumn = {
   sTitle: 'Owner',
+  sType: 'string',
   sDefaultContent: '',
   mData(source, type) {
     const owner = source.base?.createdBy;
-    if (type === 'sort' || type === 'filter') {
-      if (owner) {
-        return owner.name || owner.id || owner;
-      }
-      return '';
-    }
-    if (owner) {
-      return person(owner);
-    }
-    return '';
+    return person(owner);
   },
   bFilter: true,
 };
@@ -776,6 +738,7 @@ const deadlineColumn = dateColumn('Deadline', 'deadline');
 
 const tagsColumn = {
   sTitle: 'Part Number',
+  sType: 'string',
   sDefaultContent: '',
   mData(source, type, val) {
     return source.tags || [];
@@ -811,6 +774,7 @@ const keysColumn = {
 
 const reviewResultColumn = {
   sTitle: 'Latest review result',
+  sType: 'string',
   sDefaultContent: '',
   mData: 'result',
   mRender(data) {
@@ -846,31 +810,17 @@ function columnTitle(t) {
 
 const titleColumn = {
   sTitle: 'Title',
+  sType:'string',
   sDefaultContent: '',
   mData: 'title',
   bFilter: true,
 };
 
-function naturalSortValue(value) {
-  if (value === null || value === undefined) {
-    return '';
-  }
-  return String(value)
-    .trim()
-    .toLowerCase()
-    .replace(/(\d+)/g, (match) => match.padStart(12, '0'));
-}
-
 const docNoColumn = {
   sTitle: 'Doc No',
+  sType:'string',
   sDefaultContent: '',
-  mData(source, type) {
-    const value = source.documentNumber || '';
-    if (type === 'sort') {
-      return naturalSortValue(value);
-    }
-    return value;
-  },
+  mData: 'documentNumber',
   bFilter: true,
 };
 
@@ -919,6 +869,7 @@ function formatFormStatus(s) {
 
 const formStatusColumn = {
   sTitle: 'Status',
+  sType: 'string',
   mData(source, type, val) {
     return formatFormStatus(source.status);
   },
@@ -938,6 +889,7 @@ function formatReleasedFormStatus(s) {
 
 const releasedFormStatusColumn = {
   sTitle: 'Status',
+  sType: 'string',
   mData(source, type, val) {
     return formatReleasedFormStatus(source.status);
   },
@@ -1222,6 +1174,7 @@ const binderValueProgressColumn = {
 
 const deviceColumn = {
   sTitle: 'Serial Numbers',
+  sType: 'string',
   mData(source, type, val) {
     return source.devices || [];
   },
