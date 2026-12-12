@@ -133,9 +133,12 @@ const columns = [
       if (type !== 'display') {
         return data;
       }
+      // title is sanitized through sanitize-html on save (see
+      // lib/req-utils.js), which already HTML-encodes characters like "&"
+      // into "&amp;", so it is inserted as-is rather than escaped again.
       return `<a href="${prefix}/travelers/${escapeAttribute(
         full._id
-      )}/" target="${escapeAttribute(linkTarget)}">${escapeHtml(data) ||
+      )}/" target="${escapeAttribute(linkTarget)}">${data ||
         '(no title)'}</a>`;
     },
   },
