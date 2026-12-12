@@ -263,7 +263,14 @@ export function refreshOptions($controls) {
   ) {
     return;
   }
-  if (isCompleted($controls) || isInputBlockedByOpenNcr(field.name)) {
+  // A traveler sent back for more work after a rejected submission
+  // (spec 125's one-shot lock otherwise leaves every input stuck, since all
+  // of them already hold a saved value by the time one can be submitted) --
+  // its already-completed inputs stay editable until it is resubmitted.
+  if (
+    (isCompleted($controls) && !traveler.revisionRequested) ||
+    isInputBlockedByOpenNcr(field.name)
+  ) {
     $controls.find('.initiate-ncr-link').remove();
     $controls.find('input,textarea').prop('disabled', true);
     return;
