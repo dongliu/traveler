@@ -30,15 +30,15 @@ block content
         include ./traveler/status.jade
         if (locals.traveler.referenceReleasedFormVer)
           h4 #{viewConfig.terminology.form} version: #{locals.traveler.referenceReleasedFormVer}
-        h4 Subsystem: #{traveler.subsystem}
-        h4 Device: #{deviceDisplay}
-        h4 Activity: #{traveler.activity}
+        h4 Subsystem: !{traveler.subsystem}
+        h4 Device: !{deviceDisplay}
+        h4 Activity: !{traveler.activity}
         h4 Machine Area:&nbsp;
-          span#machine-area-value #{traveler.machineArea}
+          span#machine-area-value !{traveler.machineArea}
         h4 Sector:&nbsp;
-          span#sector-value #{traveler.sector}
+          span#sector-value !{traveler.sector}
         h4 Product Windchill ID:&nbsp;
-          span#windchill-id-value #{traveler.windchillId}
+          span#windchill-id-value !{traveler.windchillId}
         .btn-group
           a.btn.btn-primary#csv-export(data-toggle='tooltip', title='download traveler data as CSV', href='#{prefix}/travelers/#{traveler._id}/csv') Download CSV
         if (locals.traveler.status !== undefined)
@@ -89,7 +89,7 @@ block content
               span Created from:
               a(href='#{prefix}/released-forms/#{locals.traveler.referenceReleasedForm}/', target='#{viewConfig.linkTarget}') Released #{viewConfig.terminology.form}
           if (locals.traveler.description !== undefined)
-            h4 Description: #{traveler.description}
+            h4 Description: !{traveler.description}
           p Created by #{traveler.createdByName}
             = ' '
             if (locals.traveler.clonedBy !== undefined)
