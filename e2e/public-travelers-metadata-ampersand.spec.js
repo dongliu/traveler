@@ -1,6 +1,6 @@
-// Regression: the public travelers dashboard renders subsystem, device,
-// activity, machine area, sector, and Windchill ID through a column
-// renderer (public/javascripts/public-travelers.js) that HTML-escaped the
+// Regression: the public travelers dashboard renders title, subsystem,
+// device, activity, machine area, sector, and Windchill ID through column
+// renderers (public/javascripts/public-travelers.js) that HTML-escaped the
 // value a second time on top of the encoding sanitize-html already applies
 // on save, so a saved "&" showed up in the table as the literal text
 // "&amp;" instead of "&". See also traveler-metadata-ampersand.spec.js for
@@ -29,6 +29,7 @@ test('public travelers dashboard shows "&" in metadata, not "&amp;"', async ({
   );
 
   const metadata = {
+    title: `Metadata & ampersand ${tag}`,
     subsystem: `Vacuum & Cryo ${tag}`,
     device: `RF & LLRF ${tag}`,
     activity: `Install & Test ${tag}`,
@@ -48,6 +49,7 @@ test('public travelers dashboard shows "&" in metadata, not "&amp;"', async ({
     hasText: tag,
   });
   await expect(row).toHaveCount(1);
+  await expect(row).toContainText(metadata.title);
   await expect(row).toContainText(metadata.subsystem);
   await expect(row).toContainText(metadata.device);
   await expect(row).toContainText(metadata.activity);
