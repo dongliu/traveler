@@ -276,3 +276,74 @@ describe('lib/traveler — updateStatus archiving', () => {
     doc.save.calledOnce.should.be.true;
   });
 });
+
+// ── updateStatus revisionRequested (spec 125's one-shot input lock would
+// otherwise leave every input of a rejected/sent-back traveler stuck) ──────
+
+describe('lib/traveler — updateStatus revisionRequested', () => {
+  let updateStatus;
+
+  // beforeEach/afterEach, not before/after: another tests/**/*.test.js file
+  // may register a root-level (outside any describe) afterEach that calls
+  // the global sinon.restore() -- Mocha applies a root-level hook to every
+  // test in the whole run, so a before()-scoped stub here would otherwise
+  // get wiped out between this describe's own its whenever such a file
+  // happens to run earlier in the same process.
+  beforeEach(() => {
+    sinon.stub(require('../../utilities/routes'), 'hasPermission').returns(true);
+    sinon
+      .stub(require('../../lib/traveler-ncr'), 'isSubmissionTransition')
+      .returns(false);
+    delete require.cache[require.resolve('../../lib/traveler.js')];
+    ({ updateStatus } = require('../../lib/traveler.js'));
+  });
+
+  afterEach(() => {
+    sinon.restore();
+    if (!mqttModule.postTravelerStatusChangedMessage.isSinonProxy) {
+      sinon.stub(mqttModule, 'postTravelerStatusChangedMessage');
+    }
+    delete require.cache[require.resolve('../../lib/traveler.js')];
+  });
+
+  function makeReq(fromStatus, toStatus) {
+    const res = {};
+    res.status = sinon.stub().returns(res);
+    res.send = sinon.stub().returns(res);
+    const doc = {
+      _id: 'id1',
+      status: fromStatus,
+      revisionRequested: false,
+      manPower: [],
+      save: sinon.stub().callsFake(function(cb) {
+        cb(null);
+      }),
+    };
+    const req = {
+      params: { id: 'id1' },
+      session: { userid: 'admin1' },
+      body: { status: toStatus },
+      id1: doc,
+    };
+    return { req, res, doc };
+  }
+
+  it('sets revisionRequested when a submitted traveler (1.5) is rejected back to active (1)', async () => {
+    const { req, res, doc } = makeReq(1.5, 1);
+    await updateStatus(req, res);
+    doc.revisionRequested.should.equal(true);
+  });
+
+  it('sets revisionRequested when a completed traveler (2) is sent back to active (1)', async () => {
+    const { req, res, doc } = makeReq(2, 1);
+    await updateStatus(req, res);
+    doc.revisionRequested.should.equal(true);
+  });
+
+  it('clears revisionRequested when an active traveler (1) is submitted (1.5)', async () => {
+    const { req, res, doc } = makeReq(1, 1.5);
+    doc.revisionRequested = true;
+    await updateStatus(req, res);
+    doc.revisionRequested.should.equal(false);
+  });
+});
