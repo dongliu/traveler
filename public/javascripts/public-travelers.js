@@ -106,6 +106,23 @@ function textColumn(title, key) {
   };
 }
 
+// Subsystem, device, activity, machine area, sector, and Windchill ID are
+// run through sanitize-html on save (see lib/req-utils.js), which already
+// HTML-encodes characters like "&" into "&amp;" so the stored value is a
+// safe fragment meant to be inserted as HTML as-is. escapeHtml() is for
+// values that were never sanitized (names, etc.); using it here would
+// encode the "&" a second time and show "&amp;" on the page.
+function sanitizedTextColumn(title, key) {
+  return {
+    sTitle: title,
+    mData: key,
+    sDefaultContent: '',
+    mRender(data, type) {
+      return type === 'display' ? data || '' : data;
+    },
+  };
+}
+
 const columns = [
   selectColumn,
   {
@@ -142,12 +159,12 @@ const columns = [
       return type === 'display' ? progressText(source) : source.finishedInput;
     },
   },
-  textColumn('Subsystem', 'subsystem'),
-  textColumn('Device', 'device'),
-  textColumn('Activity', 'activity'),
-  textColumn('Machine area', 'machineArea'),
-  textColumn('Sector', 'sector'),
-  textColumn('Windchill ID', 'windchillId'),
+  sanitizedTextColumn('Subsystem', 'subsystem'),
+  sanitizedTextColumn('Device', 'device'),
+  sanitizedTextColumn('Activity', 'activity'),
+  sanitizedTextColumn('Machine area', 'machineArea'),
+  sanitizedTextColumn('Sector', 'sector'),
+  sanitizedTextColumn('Windchill ID', 'windchillId'),
   {
     sTitle: 'Tags',
     mData: 'tags',
