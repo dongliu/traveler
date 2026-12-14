@@ -356,6 +356,11 @@ module.exports = function(app) {
 
       var oldStatus = doc.status;
       doc.status = req.body.status;
+      if (req.body.status === 1 && (oldStatus === 1.5 || oldStatus === 2)) {
+        doc.revisionRequested = true;
+      } else if (req.body.status === 1.5) {
+        doc.revisionRequested = false;
+      }
       if (req.body.status === 4) {
         doc.statusBeforeArchive = oldStatus;
       }

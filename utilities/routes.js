@@ -528,6 +528,11 @@ var traveler = {
       switch (status) {
         case 1:
           if ([0, 1.5, 3].indexOf(travelerDoc.status) !== -1) {
+            // sent back to active after a rejected submission: unlock
+            // inputs already saved during that attempt
+            if (travelerDoc.status === 1.5) {
+              travelerDoc.revisionRequested = true;
+            }
             travelerDoc.status = status;
           } else {
             return res.send(
@@ -539,6 +544,7 @@ var traveler = {
         case 1.5:
           if ([1].indexOf(travelerDoc.status) !== -1) {
             travelerDoc.status = status;
+            travelerDoc.revisionRequested = false;
           } else {
             return res.send(400, 'cannot complete from the current status');
           }

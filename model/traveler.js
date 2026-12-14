@@ -138,6 +138,13 @@ var traveler = new Schema({
   // prior status was recorded (never archived, or archived before this
   // field existed)
   statusBeforeArchive: { type: Number },
+  // true once a submitted (1.5) or completed (2) traveler is sent back to
+  // active (1) for more work -- by a review rejection or an explicit status
+  // change -- so inputs that already hold a saved value from that attempt
+  // are editable again instead of staying locked forever (spec 125's
+  // one-shot lock otherwise leaves every input stuck once all of them have
+  // values). Cleared the next time the traveler is submitted (1 -> 1.5).
+  revisionRequested: { type: Boolean, default: false },
   owner: String,
   tags: [String],
   transferredOn: Date,
