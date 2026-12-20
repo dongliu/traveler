@@ -122,7 +122,6 @@ app.use(
   })
 );
 app.use(compression());
-require('./routes/doc')(app);
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(favicon(`${__dirname}/public/favicon.ico`));
 if (app.get('env') === 'development') {

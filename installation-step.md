@@ -1,4 +1,4 @@
-This document describes the steps to install the traveler application. These steps can be automated in a puppet or docker platform.
+This document describes the steps to install the traveler application. These steps can be automated using a Puppet or Docker platform.
 
 ## Install node.js LTS
 
@@ -34,9 +34,9 @@ which npm
 npm --version
 ```
 
-## Install mongodb 3.4
+## Install MongoDB 3.4 or a newer version
 
-Following https://www.digitalocean.com/community/tutorials/how-to-install-mongodb-on-centos-7 to install on centos 7.
+Follow https://www.digitalocean.com/community/tutorials/how-to-install-mongodb-on-centos-7 to install on CentOS 7.
 ```shell
 sudo nano /etc/yum.repos.d/mongodb-org.repo
 ```
@@ -58,7 +58,7 @@ Check `mongod` with `systemctl` after installation.
 sudo systemctl stop mongod
 sudo systemctl status mongod
 ```
-### Optimize mongodb
+### Optimize MongoDB
 
 See https://docs.mongodb.com/manual/tutorial/transparent-huge-pages/ for how to disable THP.
 
@@ -71,12 +71,12 @@ useradd -m -d /home/traveler traveler
 sudo passwd traveler
 ```
 
-At `/home/traveler`,
+In `/home/traveler`,
 ```shell
 git clone https://github.com/dongliu/traveler.git
 ```
 
-Copy the `config` directory from the repo root to `/home/traveler/traveler-config/`. Update the configuration files according to the installation. See the `docker` directory for example.
+Copy the `config` directory from the repo root to `/home/traveler/traveler-config/`. Update the configuration files according to the installation. See the `docker` directory for an example.
 
 ## Install PM2 and config
 
@@ -91,30 +91,30 @@ As the `traveler` user
 pm2 install pm2-logrotate
 ```
 
-Start the traveler application with pm2. This requires the application is properly configured.
+Start the traveler application with PM2. This requires the application to be properly configured.
 ```shell
 NODE_ENV=production TRAVELER_CONFIG_REL_PATH=../traveler-config/ pm2 start --name traveler app.js
 ```
 
-### Save the pm2 script
+### Save the PM2 script
 ```shell
 pm2 save
 ```
-pm2 files will be created at `/home/traveler/.pm2`.
+PM2 files will be created at `/home/traveler/.pm2`.
 
 As the admin user
 ```shell
 sudo env PATH=$PATH:/usr/bin pm2 startup centos -u traveler --hp /home/traveler
 ```
 
-Check if traveler script is properly created by
+Check that the traveler script was created properly by running
 ```shell
 cat /etc/systemd/system/pm2-traveler.service
 ```
 Reboot the box and the traveler application should start.
 
-### add the first admin user
-We need to grant the admin role to a user who can manager other users with that permission. This can be done via mongo in shell like
+### Add the first admin user
+We need to grant the admin role to a user who can manage other users with that permission. This can be done via the mongo shell, like so:
 ```shell
 mongo
 > use traveler

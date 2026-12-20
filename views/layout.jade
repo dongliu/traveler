@@ -59,8 +59,6 @@ html
                 if (locals && locals.userid && locals.roles && locals.roles.indexOf('admin') !== -1)
                   li
                     a(href='#{prefix}/admin/', target='#{viewConfig.linkTarget}') Admin
-                li
-                  a(href='#{prefix}/docs/', target='#{viewConfig.linkTarget}') Documents
 
             ul.nav.pull-right
               if (locals && locals.userid)
